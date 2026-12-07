@@ -310,6 +310,97 @@ class TestPropertyDetail:
         assert db.get_property(enriched) is None
 
 
+class TestReview:
+    @pytest.fixture
+    def three(self, db):
+        return [
+            db.create_property({"address": f"{n} Oak St", "status": PropertyStatus.ENRICHED})
+            for n in (1, 2, 3)
+        ]
+
+    def test_list_filters_by_rating(self, web, db, three):
+        db.update_property(three[0], {"rating": 5})
+
+        to_review = web.get("/?show=unrated").text
+        rated = web.get("/?show=rated").text
+
+        assert "1 Oak St" not in to_review and "2 Oak St" in to_review
+        assert f'href="/properties/{three[1]}?review=1"' in to_review
+        assert "1 Oak St" in rated and "2 Oak St" not in rated
+        assert "Review 2 unrated" in web.get("/").text
+        assert web.get("/?show=bogus").status_code == 200
+
+    def test_nothing_left_to_review(self, web, db, enriched):
+        db.update_property(enriched, {"rating": 3})
+
+        html = web.get("/?show=unrated").text
+
+        assert "All caught up" in html
+        assert 'href="/review"' not in html
+
+    def test_start_opens_the_oldest_unrated(self, web, db, three):
+        db.update_property(three[0], {"rating": 5})
+
+        response = web.get("/review", follow_redirects=False)
+
+        assert response.headers["location"] == f"/properties/{three[1]}?review=1"
+
+    def test_start_with_nothing_to_review_goes_to_the_list(self, web):
+        assert web.get("/review", follow_redirects=False).headers["location"] == "/?show=unrated"
+
+    def test_review_page_offers_to_skip(self, web, three):
+        html = web.get(f"/properties/{three[0]}?review=1").text
+
+        assert "<strong>3</strong> left to rate" in html
+        assert f'href="/properties/{three[1]}?review=1">Skip' in html
+        assert "Save &amp; next" in html
+        assert "review-bar" not in web.get(f"/properties/{three[0]}").text
+
+    def test_rating_moves_on_to_the_next_unrated(self, web, db, three):
+        response = web.post(
+            f"/properties/{three[0]}/notes",
+            data={"rating": "4", "notes": "Nice", "review": "1"},
+            follow_redirects=False,
+        )
+
+        assert db.get_property(three[0])["rating"] == 4
+        assert response.headers["location"] == f"/properties/{three[1]}?review=1"
+
+    def test_skipped_properties_come_round_again(self, web, db, three):
+        response = web.post(
+            f"/properties/{three[2]}/notes",
+            data={"rating": "2", "review": "1"},
+            follow_redirects=False,
+        )
+
+        assert response.headers["location"] == f"/properties/{three[0]}?review=1"
+
+    def test_rating_the_last_one_ends_the_review(self, web, db, enriched):
+        response = web.post(
+            f"/properties/{enriched}/notes",
+            data={"rating": "5", "review": "1"},
+            follow_redirects=False,
+        )
+
+        assert response.headers["location"] == "/?show=unrated"
+
+    def test_saving_outside_a_review_stays_put(self, web, three):
+        response = web.post(
+            f"/properties/{three[0]}/notes", data={"rating": "4"}, follow_redirects=False
+        )
+
+        assert response.headers["location"] == f"/properties/{three[0]}#notes"
+
+    def test_neighborhood_rating_stays_in_the_review(self, web, three):
+        response = web.post(
+            f"/properties/{three[0]}/neighborhood",
+            data={"neighborhood_rating": "3", "review": "1"},
+            follow_redirects=False,
+        )
+
+        assert response.headers["location"] == f"/properties/{three[0]}?review=1#street-view"
+
+
 class TestStreetView:
     @pytest.fixture(autouse=True)
     def keys(self, monkeypatch):

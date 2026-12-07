@@ -4,7 +4,7 @@
 {% block title %}{{ p.address }} · Place Research{% endblock %}
 
 {% block content %}
-<a class="back" href="/">← All properties</a>
+<a class="back" href="{{ '/?show=unrated' if review else '/' }}">← {{ 'To review' if review else 'All properties' }}</a>
 
 <section class="hero">
   <div>
@@ -72,7 +72,8 @@
       {% if p.rating %}<button type="button" class="link" onclick="this.form.querySelectorAll('[name=rating]').forEach(r => r.checked = false)">Clear rating</button>{% endif %}
     </div>
     <textarea name="notes" rows="4" placeholder="What did you think?">{{ p.notes }}</textarea>
-    <div><button type="submit" class="primary">Save notes</button></div>
+    {% if review %}<input type="hidden" name="review" value="1">{% endif %}
+    <div><button type="submit" class="primary" id="save-notes">{{ 'Save & next' if review and review.next_id else 'Save notes' }}</button></div>
   </form>
 </section>
 
@@ -230,6 +231,7 @@
 
   <form method="post" action="/properties/{{ p.id }}/neighborhood" class="neighborhood-form">
     <span class="label">How does the neighborhood look?</span>
+    {% if review %}<input type="hidden" name="review" value="1">{% endif %}
     <fieldset class="rating" onchange="this.form.submit()">
       <legend>Neighborhood rating</legend>
       {% for n in range(5, 0, -1) %}
@@ -271,6 +273,20 @@
     </form>
   </div>
 </section>
+
+{% if review %}
+<aside class="review-bar" aria-label="Review">
+  <span>
+    {% if review.remaining %}<strong>{{ review.remaining }}</strong> left to rate{% else %}<strong>All rated</strong>{% endif %}
+    <span class="dim review-keys">· press 1–5 to rate, Enter to save</span>
+  </span>
+  <span class="review-actions">
+    <a href="#notes">Rate</a>
+    {% if review.next_id %}<a class="button" href="/properties/{{ review.next_id }}?review=1">{{ 'Next' if p.rating else 'Skip' }} →</a>{% endif %}
+    <a href="/?show=unrated">Done</a>
+  </span>
+</aside>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
@@ -281,6 +297,18 @@
     form.addEventListener('input', function () { dirty = true; });
     form.addEventListener('submit', function () { dirty = false; });
   });
+  {% if review %}
+  // Reviewing: 1-5 picks the rating and moves to the save button, so Enter saves it
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    var star = document.getElementById('r' + e.key);
+    if (!star) return;
+    star.checked = true;
+    dirty = true;
+    document.getElementById('save-notes').focus();
+    e.preventDefault();
+  });
+  {% endif %}
   {% if pending or filling %}
   // Reload once the main results are stored, and again when the slow ones fill in
   var waitForFill = {{ 'false' if pending else 'true' }};

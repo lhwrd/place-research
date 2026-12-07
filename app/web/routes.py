@@ -38,6 +38,13 @@ SORT_LABELS = {
     "address": "Address",
 }
 
+# Property list filters: query value -> (label, keeps this property?)
+SHOW_FILTERS = {
+    "all": ("All", lambda p: True),
+    "unrated": ("To review", lambda p: p["rating"] is None),
+    "rated": ("Rated", lambda p: p["rating"] is not None),
+}
+
 
 def _money(value) -> str:
     return f"${value:,.0f}" if value is not None else "—"
@@ -89,20 +96,55 @@ def _get_property_or_404(service: PropertyService, property_id: int):
 async def property_list(
     request: Request,
     sort: str = "newest",
+    show: str = "all",
     service: PropertyService = Depends(get_property_service),
 ):
     sort = sort if sort in PROPERTY_SORTS else "newest"
-    properties = service.db.list_properties(sort)
+    show = show if show in SHOW_FILTERS else "all"
+    everything = service.db.list_properties(sort)
     return templates.TemplateResponse(
         request,
         "index.html",
         {
-            "properties": properties,
+            "properties": [p for p in everything if SHOW_FILTERS[show][1](p)],
+            "total": len(everything),
             "sort": sort,
             "sort_labels": SORT_LABELS,
-            "pending": any(p["status"] in PropertyStatus.PENDING for p in properties),
+            "show": show,
+            "show_filters": {
+                key: (label, sum(1 for p in everything if keep(p)))
+                for key, (label, keep) in SHOW_FILTERS.items()
+            },
+            "ready_to_review": len(service.db.review_queue()),
+            "pending": any(p["status"] in PropertyStatus.PENDING for p in everything),
         },
     )
+
+
+# Review: step through the unrated properties, rating each one
+
+
+@router.get("/review")
+async def start_review(service: PropertyService = Depends(get_property_service)):
+    """Open the first property waiting for a rating."""
+    queue = service.db.review_queue()
+    return _redirect(_review_url(queue[0]) if queue else REVIEW_DONE_URL)
+
+
+REVIEW_DONE_URL = "/?show=unrated"
+
+
+def _review_url(property_id: int) -> str:
+    return f"/properties/{property_id}?review=1"
+
+
+def _next_to_review(queue: List[int], current_id: int) -> Optional[int]:
+    """
+    The unrated property after this one, going back round to the start so skipped ones
+    come up again. None when nothing else is waiting.
+    """
+    others = [i for i in queue if i != current_id]
+    return next((i for i in others if i > current_id), others[0] if others else None)
 
 
 @router.post("/properties")
@@ -123,9 +165,11 @@ async def add_property(
 async def property_detail(
     request: Request,
     property_id: int,
+    review: bool = False,
     service: PropertyService = Depends(get_property_service),
 ):
     prop = _get_property_or_404(service, property_id)
+    queue = service.db.review_queue() if review else []
     # Fetched for every view: Walk Score's terms don't allow keeping its scores
     walk_scores = {}
     if prop.get("latitude") is not None and prop.get("longitude") is not None:
@@ -142,6 +186,8 @@ async def property_detail(
             # Stored at the deadline; these slower sources are still on their way
             "filling": [_source_name(n) for n in service.filling_in(property_id)],
             "street_view_url": street_view_url(prop),
+            "review": review
+            and {"remaining": len(queue), "next_id": _next_to_review(queue, property_id)},
         },
     )
 
@@ -198,8 +244,10 @@ async def save_notes(
     notes: str = Form(""),
     rating: str = Form(""),
     visited: Optional[str] = Form(None),
+    review: str = Form(""),
     service: PropertyService = Depends(get_property_service),
 ):
+    """Save notes and rating. While reviewing, carry on to the next unrated property."""
     _get_property_or_404(service, property_id)
     service.db.update_property(
         property_id,
@@ -209,6 +257,9 @@ async def save_notes(
             "visited": visited is not None,
         },
     )
+    if review:
+        next_id = _next_to_review(service.db.review_queue(), property_id)
+        return _redirect(_review_url(next_id) if next_id else REVIEW_DONE_URL)
     return _redirect(f"/properties/{property_id}#notes")
 
 
@@ -216,11 +267,13 @@ async def save_notes(
 async def save_neighborhood_rating(
     property_id: int,
     neighborhood_rating: str = Form(""),
+    review: str = Form(""),
     service: PropertyService = Depends(get_property_service),
 ):
     _get_property_or_404(service, property_id)
     service.db.update_property(property_id, {"neighborhood_rating": _stars(neighborhood_rating)})
-    return _redirect(f"/properties/{property_id}#street-view")
+    url = _review_url(property_id) if review else f"/properties/{property_id}"
+    return _redirect(f"{url}#street-view")
 
 
 def _stars(value: str) -> Optional[int]:

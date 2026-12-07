@@ -180,3 +180,13 @@ def test_stored_walk_scores_are_removed_on_open(tmp_path):
     assert prop["enrichment"] == {"flood_zone_provider": {"flood_zone": "X"}}
     assert prop["enrichment_meta"] == {"flood_zone_provider": {"ok": True}}
     assert reopened.get_property(untouched)["enrichment"] == {}
+
+
+def test_review_queue_is_unrated_and_ready_oldest_first(db):
+    first = db.create_property({"address": "A", "status": PropertyStatus.ENRICHED})
+    rated = db.create_property({"address": "B", "status": PropertyStatus.ENRICHED})
+    db.create_property({"address": "C"})  # still queued for enrichment
+    failed = db.create_property({"address": "D", "status": PropertyStatus.ERROR})
+    db.update_property(rated, {"rating": 4})
+
+    assert db.review_queue() == [first, failed]
