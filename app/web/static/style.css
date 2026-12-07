@@ -335,3 +335,26 @@ summary { cursor: pointer; color: var(--muted); padding: 0.25rem 0; }
   .loc-form input[name="name"] { width: 100%; }
   .loc-item { align-items: flex-start; }
 }
+
+/* Review: list filters, and the bar that steps through unrated properties */
+a.button {
+  display: inline-block; padding: 0.4rem 0.8rem; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--surface); color: var(--text); white-space: nowrap;
+}
+a.button:hover { text-decoration: none; border-color: var(--muted); }
+a.button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+
+.filter-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
+.filters { display: flex; gap: 0.4rem; }
+.filters a { padding: 0.25rem 0.7rem; border: 1px solid var(--border); border-radius: 99px; color: var(--muted); font-size: 0.9rem; white-space: nowrap; }
+.filters a:hover { text-decoration: none; color: var(--text); }
+.filters a[aria-current] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+
+.review-bar {
+  position: sticky; bottom: 0.75rem; z-index: 5; margin-top: 1rem;
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 1rem;
+  padding: 0.6rem 0.9rem; background: var(--surface); border: 1px solid var(--accent);
+  border-radius: var(--radius); box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
+}
+.review-actions { display: flex; align-items: center; gap: 1rem; }
+@media (hover: none), (max-width: 600px) { .review-keys { display: none; } }

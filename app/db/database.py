@@ -254,6 +254,17 @@ class Database:
             ).fetchall()
         return [self._decode(r) for r in rows]
 
+    def review_queue(self) -> List[int]:
+        """Properties waiting for a rating, oldest first; ones still enriching aren't ready."""
+        placeholders = ", ".join("?" for _ in PropertyStatus.PENDING)
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id FROM properties WHERE rating IS NULL"
+                f" AND status NOT IN ({placeholders}) ORDER BY id",
+                PropertyStatus.PENDING,
+            ).fetchall()
+        return [r["id"] for r in rows]
+
     def property_ids_with_status(self, *statuses: str) -> List[int]:
         placeholders = ", ".join("?" for _ in statuses)
         with self._connect() as conn:
