@@ -548,6 +548,94 @@ class TestSettings:
         assert "Costco" in response.text
 
 
+class TestRoute:
+    @pytest.fixture
+    def homes(self, db):
+        def add(address, lat, rating, **extra):
+            return db.create_property(
+                {
+                    "address": address,
+                    "status": PropertyStatus.ENRICHED,
+                    "latitude": lat,
+                    "longitude": None if lat is None else -81.3,
+                    "rating": rating,
+                    **extra,
+                }
+            )
+
+        return {
+            "far": add("1 Far St", 28.9, 5),
+            "near": add("2 Near St", 28.51, 4),
+            "mid": add("3 Mid St", 28.7, 4),
+            "meh": add("4 Meh St", 28.6, 3),
+            "seen": add("5 Seen St", 28.8, 5, visited=True),
+            "lost": add("6 Lost St", None, 5),
+            "unrated": add("7 New St", 28.6, None),
+        }
+
+    @pytest.fixture
+    def hotel(self, db):
+        return db.create_location(
+            {
+                "name": "Hotel",
+                "address": "9 Inn Rd",
+                "active": 1,
+                "latitude": 28.5,
+                "longitude": -81.3,
+            }
+        )
+
+    @staticmethod
+    def stops(html):
+        import re
+
+        return re.findall(r'class="address" href="/properties/(\d+)"', html)
+
+    def test_routes_the_four_and_five_star_homes_not_yet_visited(self, web, homes, hotel):
+        html = web.get(f"/route?start={hotel}").text
+        assert self.stops(html) == [str(homes[k]) for k in ("near", "mid", "far")]
+        assert "3 homes" in html
+        assert "Whole route in Apple Maps" in html
+        assert (
+            "https://maps.apple.com/directions?destination=2%20Near%20St&amp;mode=driving" in html
+        )
+        assert "Not located yet" in html and "6 Lost St" in html
+        assert "4 Meh St" not in html and "7 New St" not in html and "5 Seen St" not in html
+
+    def test_filters(self, web, homes, hotel):
+        html = web.get(f"/route?start={hotel}&min=3&visited=1&round=1").text
+        assert self.stops(html) == [str(homes[k]) for k in ("near", "meh", "mid", "seen", "far")]
+        assert "Back to Hotel" in html
+        assert self.stops(web.get("/route?min=5").text) == [str(homes["far"])]
+        assert len(self.stops(web.get("/route?min=77").text)) == 3
+
+    def test_remove_and_put_back(self, web, homes, hotel):
+        html = web.get(f"/route?start={hotel}").text
+        skip = f"/route?min=4&amp;start={hotel}&amp;skip={homes['mid']}"
+        assert skip in html
+        html = web.get(skip.replace("&amp;", "&")).text
+        assert self.stops(html) == [str(homes["near"]), str(homes["far"])]
+        assert "Removed:" in html
+        assert f'href="/route?min=4&amp;start={hotel}">Put back' in html
+
+    def test_nothing_to_route(self, web):
+        html = web.get("/route").text
+        assert "No homes rated 4 stars and up" in html
+        assert "Apple Maps ↗" not in html
+
+    def test_unknown_start(self, web, homes):
+        html = web.get("/route?start=999").text
+        assert "couldn't be found" in html
+        assert len(self.stops(html)) == 3
+
+    def test_property_page_links_to_directions(self, web, enriched):
+        html = web.get(f"/properties/{enriched}").text
+        assert (
+            "https://maps.apple.com/directions?destination=42%20Elm%20St%2C%20Denver%2C%20CO"
+            in html
+        )
+
+
 @pytest.mark.parametrize(
     "minutes,text",
     [(None, "—"), (0, "0m"), (45, "45m"), (59.6, "1h"), (60, "1h"), (90, "1h 30m"),

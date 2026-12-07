@@ -469,6 +469,14 @@ class PropertyService:
             "custom_locations": locations,
         }
 
+    async def located(self, location_id: int) -> Optional[Dict[str, Any]]:
+        """A location row with its coordinates (geocoded on first use), or None without them."""
+        row = next((r for r in self.db.list_locations() if r["id"] == location_id), None)
+        found = await self._custom_location(row) if row else None
+        if row is None or found is None:
+            return None
+        return {**row, "latitude": found.latitude, "longitude": found.longitude}
+
     async def _custom_location(self, row: Dict[str, Any]) -> Optional[CustomLocation]:
         geocoded = row
         if row.get("latitude") is None or row.get("longitude") is None:

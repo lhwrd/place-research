@@ -358,3 +358,36 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 }
 .review-actions { display: flex; align-items: center; gap: 1rem; }
 @media (hover: none), (max-width: 600px) { .review-keys { display: none; } }
+
+/* Route: homes in driving order, with the drive between each */
+.route-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.25rem; }
+.route-form label:not(.check) { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--muted); font-size: 0.9rem; }
+.route-form select { color: var(--text); padding: 0.3rem 0.5rem; }
+.route-form button { margin-left: auto; }
+.route-summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
+.route-links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.route { list-style: none; margin: 0 0 1.25rem; padding: 0; }
+.route-stop, .route-end {
+  display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0.9rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.route-end { background: transparent; border-style: dashed; }
+.route-pin {
+  flex: none; width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-text); font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.route-end .route-pin { background: var(--accent-soft); color: var(--accent); }
+.route-home { flex: 1; min-width: 0; }
+.route-home .address { color: var(--text); }
+.route-actions { display: flex; align-items: center; gap: 0.9rem; flex: none; }
+/* The drive between two stops, hung on the line that joins their pins */
+.route-leg {
+  margin-left: calc(0.9rem + 0.95rem - 1px); padding: 0.45rem 0 0.45rem 1.6rem;
+  border-left: 2px solid var(--border); color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums;
+}
+.route-left-out p { margin: 0 0 0.4rem; font-size: 0.9rem; }
+@media (max-width: 600px) {
+  .route-stop { flex-wrap: wrap; }
+  .route-actions { width: 100%; padding-left: 2.65rem; }
+  .route-form button { margin-left: 0; }
+}

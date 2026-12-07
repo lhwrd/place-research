@@ -6,7 +6,7 @@ free-flow drive times, a little shorter than Google's typical ones.
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from app.exceptions import ExternalAPIError
 from app.integrations.base_client import BaseAPIClient
@@ -98,6 +98,32 @@ class OsrmAPI(BaseAPIClient):
             sum(1 for r in results if r["status"] == "OK"),
         )
         return results
+
+    async def table(
+        self, points: Sequence[Tuple[float, float]]
+    ) -> Tuple[List[List[Optional[float]]], List[List[Optional[float]]]]:
+        """
+        Drive time and distance between every pair of points.
+
+        Args:
+            points: (lat, lon) each
+
+        Returns:
+            (seconds, meters): two matrices, row = from and column = to, in the order
+            given. A pair OSRM finds no route between is None.
+        """
+        coords = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in points)
+        data = await self._make_request(
+            "GET", f"table/v1/driving/{coords}", params={"annotations": "duration,distance"}
+        )
+        durations, distances = data.get("durations"), data.get("distances")
+        if data.get("code") != "Ok" or not durations or not distances:
+            raise ExternalAPIError(
+                service="osrm",
+                message=f"OSRM table failed: {data.get('message') or data.get('code')}",
+            )
+        logger.info("OSRM table: all pairs of %d points", len(points))
+        return durations, distances
 
 
 def _first_row(matrix: Optional[List[List[Optional[float]]]]) -> List[Optional[float]]:
