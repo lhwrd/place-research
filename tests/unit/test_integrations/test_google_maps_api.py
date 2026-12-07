@@ -376,3 +376,35 @@ class TestStreetViewMetadata:
 
         with pytest.raises(GoogleMapsAPIError, match="not authorized"):
             await google_maps_api.street_view_metadata(29.0, -81.0)
+
+
+class TestOsrmTable:
+    @pytest.fixture
+    def osrm(self):
+        from app.integrations.osrm_api import OsrmAPI
+
+        return OsrmAPI("http://osrm:5000")
+
+    @pytest.mark.asyncio
+    async def test_all_pairs(self, osrm):
+        osrm._make_request = AsyncMock(
+            return_value={
+                "code": "Ok",
+                "durations": [[0, 60], [None, 0]],
+                "distances": [[0, 900.5], [None, 0]],
+            }
+        )
+        seconds, meters = await osrm.table([(28.5421, -81.3790), (28.55, -81.37)])
+        assert seconds == [[0, 60], [None, 0]]
+        assert meters == [[0, 900.5], [None, 0]]
+        _, endpoint = osrm._make_request.call_args[0]
+        assert endpoint == "table/v1/driving/-81.379000,28.542100;-81.370000,28.550000"
+        assert osrm._make_request.call_args[1]["params"] == {"annotations": "duration,distance"}
+
+    @pytest.mark.asyncio
+    async def test_failure(self, osrm):
+        from app.exceptions import ExternalAPIError
+
+        osrm._make_request = AsyncMock(return_value={"code": "TooBig", "message": "Too many"})
+        with pytest.raises(ExternalAPIError):
+            await osrm.table([(28.5, -81.3), (28.6, -81.3)])

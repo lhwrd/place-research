@@ -34,6 +34,7 @@ There is no login: reach the UI over the tailnet only.
 | ----------------- | ------------------------------------------------------------------------------------ |
 | `/`               | All properties, sortable. Add one by address or Zillow URL.                          |
 | `/properties/{id}`| Facts, photos, enrichment, your rating / visited / notes. Re-enrich, edit, delete.   |
+| `/route`          | Homes rated 4+ in the quickest driving order, with Apple Maps directions.            |
 | `/locations`      | Drive-time destinations (name, address, type, priority, active).                     |
 | `/settings`       | Amenity types (Google Places types) and preferred places to search for near each home. |
 

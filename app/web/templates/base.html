@@ -12,6 +12,7 @@
     <nav>
       {% set path = request.url.path %}
       <a href="/" {% if path == '/' or path.startswith('/properties') %}aria-current="page"{% endif %}>Properties</a>
+      <a href="/route" {% if path.startswith('/route') %}aria-current="page"{% endif %}>Route</a>
       <a href="/locations" {% if path.startswith('/locations') %}aria-current="page"{% endif %}>Locations</a>
       <a href="/settings" {% if path.startswith('/settings') %}aria-current="page"{% endif %}>Settings</a>
     </nav>

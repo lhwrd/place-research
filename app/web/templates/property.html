@@ -27,6 +27,7 @@
       {% else %}
         <a href="https://www.google.com/maps/search/?api=1&query={{ p.address|urlquote }}" target="_blank" rel="noopener">Map ↗</a>
       {% endif %}
+      <a href="{{ directions_url(p.address) }}" target="_blank" rel="noopener" title="Driving directions in Apple Maps">Directions ↗</a>
     </div>
   </div>
   <div class="hero-actions">

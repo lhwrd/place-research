@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stars %}
+
+{% block title %}Route · Place Research{% endblock %}
+
+{% block content %}
+<h1>Viewing route</h1>
+<p class="lede">The quickest order to drive round the homes you rated highly. Directions open in Apple Maps.</p>
+
+<form method="get" action="/route" class="route-form card-section">
+  <label>Homes rated
+    <select name="min">
+      {% for value, label in ratings.items() %}<option value="{{ value }}" {% if value == min_rating %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Start from
+    <select name="start">
+      <option value="">Wherever is quickest</option>
+      {% for loc in locations %}<option value="{{ loc.id }}" {% if route.start and route.start.id == loc.id %}selected{% endif %}>{{ loc.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="check"><input type="checkbox" name="round" value="1" {% if round_trip %}checked{% endif %}> Return to start</label>
+  <label class="check"><input type="checkbox" name="visited" value="1" {% if visited %}checked{% endif %}> Include visited</label>
+  {% for id in skip %}<input type="hidden" name="skip" value="{{ id }}">{% endfor %}
+  <button type="submit" class="primary">Plan route</button>
+</form>
+
+{% if start_missing %}
+  <div class="alert alert-error">That start location's address couldn't be found, so the route starts wherever is quickest.</div>
+{% endif %}
+
+{% if not route.stops %}
+  <p class="empty">No homes{% if min_rating > 1 %} rated {{ ratings[min_rating] }}{% else %} rated yet{% endif %}{% if not visited %} that you haven't visited{% endif %}.</p>
+{% else %}
+<div class="route-summary">
+  <div>
+    <strong>{{ route.stops|length }} {{ 'home' if route.stops|length == 1 else 'homes' }}</strong>
+    {% if route.total_minutes %}<span class="dim"> · {{ '~' if route.estimated }}{{ route.total_minutes|duration }} driving · {{ route.total_miles|num(1) }} mi</span>{% endif %}
+  </div>
+  <div class="route-links">
+    {% for link in route.maps_links %}
+      <a class="button primary" href="{{ link.url }}" target="_blank" rel="noopener">
+        {%- if route.maps_links|length == 1 %}Whole route in Apple Maps{% else %}Stops {{ link.first }}–{{ link.last }} in Apple Maps{% endif %} ↗</a>
+    {% endfor %}
+  </div>
+</div>
+{% if route.estimated and route.stops|length > 1 %}
+  <p class="dim small">Drive times are rough guesses from straight-line distance: the OSRM server isn't set up or didn't answer.</p>
+{% endif %}
+
+<ol class="route">
+  {% if route.start %}<li class="route-end"><span class="route-pin">⌂</span><div><div class="address">{{ route.start.name }}</div><div class="facts">{{ route.start.address }}</div></div></li>{% endif %}
+  {% for stop in route.stops %}
+  {% set p = stop.home %}
+  {% if stop.minutes is not none %}<li class="route-leg">{{ '~' if route.estimated }}{{ stop.minutes|duration }} · {{ stop.miles|num(1) }} mi</li>{% endif %}
+  <li class="route-stop">
+    <span class="route-pin">{{ loop.index }}</span>
+    <div class="route-home">
+      <a class="address" href="/properties/{{ p.id }}">{{ p.address }}</a>
+      <div class="facts">{{ stars(p.rating) }} {{ p.price|money }}{% if p.visited %} · Visited{% endif %}</div>
+    </div>
+    <div class="route-actions">
+      <a class="button" href="{{ stop.directions_url }}" target="_blank" rel="noopener" aria-label="Directions to {{ p.address }}">Directions ↗</a>
+      <a class="small" href="{{ skip_url[p.id] }}" aria-label="Leave {{ p.address }} off the route">Remove</a>
+    </div>
+  </li>
+  {% endfor %}
+  {% if route.round_trip %}
+    <li class="route-leg">{{ '~' if route.estimated }}{{ route.return_minutes|duration }} · {{ route.return_miles|num(1) }} mi</li>
+    <li class="route-end"><span class="route-pin">⌂</span><div class="address">Back to {{ route.start.name }}</div></li>
+  {% endif %}
+</ol>
+{% endif %}
+
+{% if skipped or unlocated or too_many %}
+<section class="card-section muted route-left-out">
+  <h2>Left off the route</h2>
+  {% if skipped %}<p>Removed: {% for p in skipped %}<a href="/properties/{{ p.id }}">{{ p.address }}</a>{{ '; ' if not loop.last }}{% endfor %}. <a href="{{ restore_url }}">Put back</a></p>{% endif %}
+  {% if unlocated %}<p>Not located yet: {% for p in unlocated %}<a href="/properties/{{ p.id }}">{{ p.address }}</a>{{ '; ' if not loop.last }}{% endfor %}</p>{% endif %}
+  {% if too_many %}<p>Too many for one route, so these lower-rated ones were dropped: {% for p in too_many %}<a href="/properties/{{ p.id }}">{{ p.address }}</a>{{ '; ' if not loop.last }}{% endfor %}</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

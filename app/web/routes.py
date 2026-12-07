@@ -8,7 +8,16 @@ from pathlib import Path
 from typing import List, Optional
 from urllib.parse import quote, urlencode
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    status,
+)
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from starlette.datastructures import UploadFile
@@ -24,6 +33,7 @@ from app.services.property_service import (
     get_property_service,
 )
 from app.services.property_view import build_view
+from app.services.route_planner import MAX_STOPS, directions_url, plan_route
 from app.services.walk_score import live_walk_scores
 
 router = APIRouter(include_in_schema=False)
@@ -76,6 +86,7 @@ templates.env.filters["duration"] = duration
 templates.env.filters["garage"] = garage
 templates.env.filters["num"] = _num
 templates.env.filters["urlquote"] = lambda s: quote(str(s or ""))
+templates.env.globals["directions_url"] = directions_url
 
 
 def _redirect(url: str) -> RedirectResponse:
@@ -394,6 +405,68 @@ async def delete_photo(photo_id: int, service: PropertyService = Depends(get_pro
         return _redirect("/")
     service.db.delete_photo(photo_id)
     return _redirect(f"/properties/{found.property_id}#photos")
+
+
+# Route: the quickest order to drive round the homes worth viewing
+
+# Lowest rating to include: query value -> label
+ROUTE_RATINGS = {5: "5 stars", 4: "4 stars and up", 3: "3 stars and up", 1: "Any rating"}
+
+
+@router.get("/route", response_class=HTMLResponse)
+async def route_page(
+    request: Request,
+    min_rating: int = Query(4, alias="min"),
+    start: str = "",
+    round_trip: bool = Query(False, alias="round"),
+    visited: bool = False,
+    skip: List[int] = Query([]),
+    service: PropertyService = Depends(get_property_service),
+):
+    """
+    Homes rated `min` or better in the quickest order to drive between them, from the
+    `start` location if one is picked. Ones already visited are left out unless `visited`,
+    and `skip` drops individual homes.
+    """
+    min_rating = min_rating if min_rating in ROUTE_RATINGS else 4
+    start_row = await service.located(int(start)) if start.isdigit() else None
+    wanted = [
+        p
+        for p in service.db.list_properties("rating")
+        if (p["rating"] or 0) >= min_rating and (visited or not p["visited"])
+    ]
+    skipped = [p for p in wanted if p["id"] in skip]
+    kept = [p for p in wanted if p["id"] not in skip]
+    unlocated = [p for p in kept if p["latitude"] is None or p["longitude"] is None]
+    located = [p for p in kept if p not in unlocated]
+    # Best rated first, so those are the ones kept when there are too many
+    planned = await plan_route(located[:MAX_STOPS], start_row, round_trip)
+
+    def url(skipping: List[int]) -> str:
+        params = [("min", min_rating), ("start", start_row["id"] if start_row else "")]
+        params += [("round", 1)] if round_trip else []
+        params += [("visited", 1)] if visited else []
+        return f"/route?{urlencode(params + [('skip', i) for i in skipping])}"
+
+    return templates.TemplateResponse(
+        request,
+        "route.html",
+        {
+            "route": planned,
+            "ratings": ROUTE_RATINGS,
+            "min_rating": min_rating,
+            "locations": service.db.list_locations(),
+            "start_missing": start.isdigit() and start_row is None,
+            "round_trip": round_trip,
+            "visited": visited,
+            "skip": [p["id"] for p in skipped],
+            "skipped": skipped,
+            "unlocated": unlocated,
+            "too_many": located[MAX_STOPS:],
+            "skip_url": {p["id"]: url([*skip, p["id"]]) for p in located},
+            "restore_url": url([]),
+        },
+    )
 
 
 # Drive-time locations
